@@ -3,6 +3,9 @@
 Animation renders by Shafiul Islam, hosted on YouTube and shown on one page:
 https://shafiarch.github.io/works_transport_visualization/
 
+**Manage the videos:** https://shafiarch.github.io/works_transport_visualization/manage.html
+(not linked from the page, so visitors do not see it; bookmark it)
+
 ## Publish
 
 Settings, Pages, Build and deployment: Deploy from a branch, `main`, folder `/ (root)`.
@@ -10,8 +13,8 @@ No build step.
 
 ## Adding renders: the Transport Works Manager
 
-Open `manage.html` (the "Manage videos" link at the bottom of the page). No token and no
-sign in: the manager only reads the list from GitHub and makes a zip for you to upload.
+Open the manager from the link at the top of this file. No token and no sign in: the manager
+only reads the list from GitHub and makes a zip for you to upload.
 
 1. Paste one or more YouTube links and press Add (youtu.be, watch, shorts and embed links all
    work; the title is filled in from YouTube). Links kept in `.txt` files in the repository are
