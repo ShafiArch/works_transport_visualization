@@ -89,3 +89,8 @@ h1 { margin: 0; font-size: clamp(34px, 3.9vw, 72px); overflow-wrap: anywhere; li
 .foot { border-top: 1px solid var(--rule); padding: 20px 0 36px; font-size: 12px; color: var(--ink-2); }
 .foot .wrap { display: flex; flex-wrap: wrap; gap: 8px 22px; justify-content: space-between; }
 .foot a { text-decoration: none; } .foot a:hover { color: var(--accent); }
+
+/* preview of the manager's draft (?draft) */
+.draftbar { position: sticky; top: 0; z-index: 30; background: var(--accent); color: #fff; font-size: 13px; text-align: center; padding: 8px var(--gutter); }
+.draftbar a { color: #fff; font-weight: 600; margin-left: 8px; }
+.draftbar ~ .top { top: 37px; }

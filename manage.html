@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Manage videos · Transport Visualization</title>
+  <title>Transport Works Manager</title>
   <meta name="robots" content="noindex">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='2' y='6' width='28' height='20' rx='3' fill='%23c4512f'/%3E%3Cpath d='M13 11v10l9-5z' fill='%23fff'/%3E%3C/svg%3E">
   <script>
@@ -13,51 +13,547 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap">
-  <link rel="stylesheet" href="assets/site.css?v=1">
-  <link rel="stylesheet" href="assets/manage.css?v=1">
+  <style>
+    /* Transport Works Manager. One self-contained file: it works on the site (manage.html) and
+       also saved on a computer and opened from there. No GitHub token: it reads the published
+       list from GitHub, keeps a draft in this browser, and makes an update zip to upload. */
+    :root, [data-theme="trace"] { --bg: #f5f5f2; --ink: #111; --ink-2: #5d615c; --rule: rgba(0, 0, 0, 0.12); --accent: #c4512f; --shade: rgba(0, 0, 0, 0.05); --ok: #2f8a3e; }
+    [data-theme="night"] { --bg: #050505; --ink: #f1efea; --ink-2: #8f8d88; --rule: rgba(255, 255, 255, 0.14); --accent: #ff6a3d; --shade: rgba(255, 255, 255, 0.06); --ok: #58c26a; }
+    [data-theme="clay"] { --bg: #ebe5da; --ink: #2a2420; --ink-2: #776c62; --rule: rgba(42, 36, 32, 0.16); --accent: #a8482a; --shade: rgba(42, 36, 32, 0.06); --ok: #3d7a3f; }
+    :root { --font: "Archivo", "Helvetica Neue", Arial, sans-serif; --gutter: clamp(16px, 3vw, 40px); color-scheme: light; }
+    [data-theme="night"] { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    html { -webkit-text-size-adjust: 100%; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font); font-size: 14px; line-height: 1.5; }
+    a { color: inherit; }
+    button, input, textarea { font: inherit; color: inherit; }
+    img { display: block; max-width: 100%; }
+    .wrap { max-width: 1100px; margin: 0 auto; padding: 0 var(--gutter); }
+    .top { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 14px; padding: 11px var(--gutter); padding-top: max(11px, env(safe-area-inset-top));
+      background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border-bottom: 1px solid var(--rule); font-size: 13px; }
+    .top b { font-weight: 600; white-space: nowrap; }
+    .top .grow { flex: 1; }
+    .status { font-size: 12px; color: var(--ink-2); text-align: right; }
+    .status.dirty { color: var(--accent); }
+    .status.live { color: var(--ok); }
+    .top a { color: var(--ink-2); text-decoration: none; white-space: nowrap; }
+    .top a:hover { color: var(--accent); }
+    main { padding-bottom: 130px; }
+    h1 { font-size: clamp(28px, 3.4vw, 44px); line-height: 1.05; letter-spacing: -0.02em; font-weight: 600; margin: 28px 0 6px; }
+    h2 { font-size: 20px; font-weight: 600; margin: 34px 0 4px; }
+    .muted { color: var(--ink-2); font-size: 13px; margin: 0; }
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: 13px; padding: 8px 15px; border-radius: 999px; border: 1px solid var(--rule); background: none; cursor: pointer; text-decoration: none; white-space: nowrap; color: var(--ink); }
+    .btn:hover { border-color: var(--ink-2); }
+    .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .btn.primary:hover { filter: brightness(1.08); }
+    .link { background: none; border: 0; padding: 0; color: var(--ink-2); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; font-size: 13px; }
+    .link:hover { color: var(--accent); }
+    .paste { display: flex; gap: 10px; align-items: stretch; margin-top: 12px; }
+    .paste textarea { flex: 1; min-width: 0; font-size: 14px; padding: 10px 12px; border: 1px solid var(--rule); border-radius: 8px; background: var(--shade); resize: vertical; }
+    textarea:focus, input:focus { outline: 2px solid var(--accent); outline-offset: 0; border-color: transparent; }
+    .msg { font-size: 13px; color: var(--ink-2); min-height: 1.4em; margin: 8px 0 0; }
+    .msg.bad { color: var(--accent); }
+    .found { margin-top: 16px; border-left: 3px solid var(--accent); padding: 8px 14px; display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
+    .found p { margin: 0; flex: 1 1 320px; font-size: 13px; }
+    .found b { font-weight: 600; }
+    .rows { list-style: none; padding: 0; margin: 12px 0 0; border-top: 1px solid var(--rule); }
+    .row { display: grid; grid-template-columns: 22px 30px 160px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--rule); background: var(--bg); }
+    .row.drag { opacity: 0.4; }
+    .row.over { box-shadow: inset 0 2px 0 var(--accent); }
+    .row.new .num::after { content: "new"; display: block; font-size: 9px; letter-spacing: 0.06em; text-transform: uppercase; font-weight: 600; }
+    .grip { cursor: grab; color: var(--ink-2); text-align: center; user-select: none; font-size: 16px; line-height: 1; }
+    .num { font-size: 12px; font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; }
+    .thumb { aspect-ratio: 16 / 9; border-radius: 3px; overflow: hidden; background: var(--shade); display: block; }
+    .thumb img { width: 100%; height: 100%; object-fit: cover; }
+    .fields { display: grid; gap: 6px; min-width: 0; }
+    .row input { width: 100%; min-width: 0; border: 1px solid transparent; border-bottom-color: var(--rule); background: none; padding: 4px 2px; border-radius: 0; }
+    .row input.title { font-size: 15px; font-weight: 500; }
+    .row input.tags { font-size: 12.5px; color: var(--ink-2); }
+    .row .id { font-size: 11px; color: var(--ink-2); font-family: ui-monospace, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+    .tools { display: flex; gap: 4px; }
+    .icon { width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--rule); background: none; cursor: pointer; display: inline-grid; place-items: center; font-size: 15px; color: var(--ink-2); }
+    .icon:hover:not(:disabled) { border-color: var(--ink-2); color: var(--ink); }
+    .icon:disabled { opacity: 0.35; cursor: default; }
+    .icon.star[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .icon.del:hover { border-color: var(--accent); color: var(--accent); }
+    .empty { padding: 26px 0; color: var(--ink-2); }
+    .settings { display: grid; gap: 10px; max-width: 720px; }
+    .field { display: grid; gap: 4px; font-size: 12px; color: var(--ink-2); }
+    .field input, .field textarea { font-size: 14px; color: var(--ink); padding: 8px 10px; border: 1px solid var(--rule); border-radius: 8px; background: var(--shade); }
+    .actions { position: fixed; left: 0; right: 0; bottom: 0; z-index: 15; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 12px var(--gutter); padding-bottom: max(12px, env(safe-area-inset-bottom)); background: color-mix(in srgb, var(--bg) 92%, transparent); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border-top: 1px solid var(--rule); }
+    .actions .grow { flex: 1; }
+    .actions .links { display: flex; gap: 14px; flex-wrap: wrap; }
+    @media (max-width: 760px) {
+      .row { grid-template-columns: 22px 120px minmax(0, 1fr); grid-template-areas: "grip thumb fields" "grip tools tools"; }
+      .grip { grid-area: grip; } .num { display: none; } .thumb { grid-area: thumb; } .fields { grid-area: fields; } .tools { grid-area: tools; justify-content: flex-end; }
+      .paste { flex-direction: column; }
+      .top .open { display: none; }
+    }
+    @media (max-width: 620px) { main { padding-bottom: 170px; } .actions .grow { display: none; } .actions .btn { flex: 1 1 auto; } .actions .links { width: 100%; justify-content: space-between; } }
+    /* the upload dialog */
+    .modal { position: fixed; inset: 0; z-index: 60; background: rgba(0, 0, 0, 0.38); display: none; place-items: center; padding: 16px; }
+    .modal.open { display: grid; }
+    .box { width: min(640px, 100%); max-height: calc(100vh - 32px); overflow: auto; background: var(--bg); color: var(--ink); border-radius: 10px; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3); padding: 20px 22px; }
+    .box h3 { margin: 0 0 4px; font-size: 19px; font-weight: 600; }
+    .box ol { margin: 12px 0 14px; padding-left: 20px; }
+    .box ol li { margin-bottom: 8px; }
+    .box code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px; background: var(--shade); padding: 1px 5px; border-radius: 4px; }
+    .box .changes { margin: 6px 0 14px; padding: 8px 12px 8px 26px; border-left: 3px solid var(--accent); font-size: 13px; }
+    .box .changes li { margin: 2px 0; }
+    .box .alt { border-top: 1px solid var(--rule); margin-top: 14px; padding-top: 12px; font-size: 13px; color: var(--ink-2); }
+    .box .alt .btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+    .box .close { float: right; margin: -6px -8px 0 0; }
+    .toast { position: fixed; left: 50%; bottom: 90px; transform: translateX(-50%); z-index: 80; background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 999px; font-size: 13px; transition: opacity 0.5s; }
+    .toast.out { opacity: 0; }
+  </style>
 </head>
-<body class="page-manage">
+<body>
   <header class="top">
-    <a class="name" href="./">Transport Visualization</a><span class="count">Video manager</span>
+    <b>Transport Works Manager</b>
     <span class="grow"></span>
-    <span class="m-status" data-status></span>
-    <span data-gh></span>
+    <span class="status" data-status>Loading...</span>
+    <a class="open" data-site target="_blank" rel="noopener">Open the page</a>
   </header>
-  <main class="wrap m-main">
-    <section class="m-add">
+
+  <main class="wrap">
+    <section>
       <h1>Add renders</h1>
-      <p class="m-muted">Paste YouTube links, one or many at once (youtu.be, watch, shorts or embed links all work). Titles come from YouTube; you can change them below.</p>
-      <div class="m-paste">
-        <textarea data-paste rows="3" placeholder="https://youtu.be/..." spellcheck="false"></textarea>
-        <button type="button" class="m-btn m-primary" data-add>Add</button>
+      <p class="muted">Paste YouTube links, one or many at once: youtu.be, watch, shorts and embed links all work. The title comes from YouTube; change it below if you like.</p>
+      <div class="paste">
+        <textarea data-paste rows="3" placeholder="https://youtu.be/..." spellcheck="false" aria-label="YouTube links"></textarea>
+        <button type="button" class="btn primary" data-add>Add</button>
       </div>
-      <p class="m-msg" data-msg></p>
+      <p class="msg" data-msg></p>
+      <div class="found" data-found hidden></div>
     </section>
 
     <section>
-      <div class="m-head">
-        <h2>Renders <span class="m-muted" data-n></span></h2>
-        <p class="m-muted">The order here is the order on the page. Drag a row, or use the arrows. The starred render is shown large at the top.</p>
-      </div>
-      <ol class="m-rows" data-rows></ol>
+      <h2>Renders <span class="muted" data-n></span></h2>
+      <p class="muted">This is the order on the page: drag a row, or use the arrows. New renders go to the top. The starred render is shown large at the top of the page.</p>
+      <ol class="rows" data-rows></ol>
       <datalist id="tag-list" data-tags></datalist>
     </section>
 
-    <section class="m-settings">
+    <section class="settings">
       <h2>Page</h2>
-      <label class="m-field"><span>Title</span><input data-set="title"></label>
-      <label class="m-field"><span>Introduction</span><textarea data-set="intro" rows="2"></textarea></label>
+      <label class="field"><span>Title</span><input data-set="title"></label>
+      <label class="field"><span>Introduction</span><textarea data-set="intro" rows="2"></textarea></label>
     </section>
-
-    <div class="m-actions">
-      <button type="button" class="m-btn" data-discard>Discard changes</button>
-      <span class="grow"></span>
-      <a class="m-btn" href="./" target="_blank" rel="noopener">Open the page</a>
-      <button type="button" class="m-btn" data-download>Download videos.json</button>
-      <button type="button" class="m-btn m-primary" data-publish>Publish</button>
-    </div>
   </main>
-  <script src="assets/github.js?v=1"></script>
-  <script src="assets/manage.js?v=1"></script>
+
+  <div class="actions">
+    <div class="links">
+      <button type="button" class="link" data-reset>Start over from GitHub</button>
+      <button type="button" class="link" data-openfile>Open a saved update</button>
+      <input type="file" accept=".zip,.json,application/zip,application/json" data-file hidden>
+    </div>
+    <span class="grow"></span>
+    <a class="btn" data-preview target="_blank" rel="noopener" hidden>Preview</a>
+    <button type="button" class="btn primary" data-download>Download update (zip)</button>
+  </div>
+
+  <div class="modal" data-modal role="dialog" aria-modal="true" aria-labelledby="up-title">
+    <div class="box">
+      <button type="button" class="icon close" data-close aria-label="Close">&#215;</button>
+      <h3 id="up-title">Upload the update to GitHub</h3>
+      <p class="muted" data-zipname></p>
+      <ol>
+        <li>Unzip it. Inside is a folder named <code>content</code> with <code>videos.json</code> in it.</li>
+        <li><a class="btn primary" data-upload target="_blank" rel="noopener">Open the upload page on GitHub</a></li>
+        <li>Drag the <code>content</code> folder onto that page and press <b>Commit changes</b>. It replaces the old list.</li>
+        <li>The page shows the new list about a minute later. Come back here and the manager sees that the update is live.</li>
+      </ol>
+      <p class="muted">In this update:</p>
+      <ul class="changes" data-changes></ul>
+      <div class="alt">
+        On a phone, or without the zip: copy the list, open <code>videos.json</code> in GitHub's editor, select everything, paste, and commit.
+        <div class="btns"><button type="button" class="btn" data-copy>Copy the list</button><a class="btn" data-edit target="_blank" rel="noopener">Open videos.json on GitHub</a></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+  /* ---------------------------------------------------------------------------------------
+     Transport Works Manager
+     1. Reads content/videos.json as it is on GitHub now (the GitHub API needs no token for a
+        public repository; raw files and the published page are the fallbacks).
+     2. Keeps the draft in this browser until GitHub has it.
+     3. Download update (zip): content/videos.json, to upload on GitHub with Add file, Upload
+        files. Nothing is ever sent to GitHub from here.
+     Also: links kept in .txt files in the repository are offered for adding, and Preview shows
+     the page with the draft (on the site only).
+     --------------------------------------------------------------------------------------- */
+  (function () {
+    "use strict";
+    var REPO = "ShafiArch/works_transport_visualization", BRANCH = "main", FILE = "content/videos.json";
+    var SITE = "https://shafiarch.github.io/works_transport_visualization/";
+    var DRAFT = "transport-manager-draft-v2";
+    var local = location.protocol === "file:";
+    var site = local ? SITE : "./";
+
+    function $(s) { return document.querySelector(s); }
+    function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+    function pad(n) { return String(n).padStart(2, "0"); }
+    function today() { var d = new Date(); return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
+    function toast(t) { var e = document.createElement("div"); e.className = "toast"; e.textContent = t; document.body.appendChild(e); setTimeout(function () { e.classList.add("out"); }, 3000); setTimeout(function () { e.remove(); }, 3600); }
+
+    $("[data-site]").href = site;
+    $("[data-upload]").href = "https://github.com/" + REPO + "/upload/" + BRANCH;
+    $("[data-edit]").href = "https://github.com/" + REPO + "/edit/" + BRANCH + "/" + FILE;
+    if (!local) { var pv = $("[data-preview]"); pv.hidden = false; pv.href = "./?draft"; }
+
+    var data = { title: "Transport Visualization", intro: "", videos: [] };
+    var base = null;          // the list as it is on GitHub (normalised text), null when unknown
+    var downloaded = 0;       // when the last update zip was made from this draft
+
+    /* --------------------------------------------------------------- the list */
+    function normalise(d) {
+      d = d || {};
+      return {
+        title: d.title || "Transport Visualization", intro: d.intro || "",
+        videos: (d.videos || []).filter(function (v) { return v && /^[\w-]{11}$/.test(v.id); }).map(function (v) {
+          var o = { id: v.id, title: String(v.title || ""), tags: (v.tags || []).map(String).filter(Boolean) };
+          if (v.featured) o.featured = true;
+          if (v.added) o.added = v.added;
+          return o;
+        })
+      };
+    }
+    // one line per render, so a change reads clearly line by line on GitHub
+    function line(v) {
+      var p = ['"id": ' + JSON.stringify(v.id), '"title": ' + JSON.stringify(v.title), '"tags": [' + v.tags.map(function (t) { return JSON.stringify(t); }).join(", ") + "]"];
+      if (v.featured) p.push('"featured": true');
+      if (v.added) p.push('"added": ' + JSON.stringify(v.added));
+      return "    { " + p.join(", ") + " }";
+    }
+    function text(d) {
+      d = d || data;
+      var lines = d.videos.map(line);
+      return '{\n  "title": ' + JSON.stringify(d.title) + ',\n  "intro": ' + JSON.stringify(d.intro) + ',\n  "videos": [\n' + lines.join(",\n") + (lines.length ? "\n" : "") + "  ]\n}\n";
+    }
+    function parse(t) { return normalise(JSON.parse(t)); }
+
+    /* --------------------------------------------------------------- reading GitHub */
+    function ok(r) { if (!r.ok) throw new Error(r.status); return r.text(); }
+    function loadPublished() {
+      var api = "https://api.github.com/repos/" + REPO + "/contents/" + FILE + "?ref=" + BRANCH;
+      return fetch(api, { headers: { Accept: "application/vnd.github.raw+json" }, cache: "no-store" }).then(ok)
+        .catch(function () { return fetch("https://raw.githubusercontent.com/" + REPO + "/" + BRANCH + "/" + FILE, { cache: "no-store" }).then(ok); })
+        .catch(function () { return fetch(site + FILE, { cache: "no-store" }).then(ok); });
+    }
+    // links kept in .txt files at the top of the repository (one link per file, any name)
+    function repoLinks() {
+      return fetch("https://api.github.com/repos/" + REPO + "/contents/?ref=" + BRANCH, { cache: "no-store" })
+        .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+        .then(function (list) {
+          var txt = (list || []).filter(function (f) { return f.type === "file" && /\.txt$/i.test(f.name) && f.size < 4000; });
+          return Promise.all(txt.map(function (f) {
+            return fetch(f.download_url, { cache: "no-store" }).then(function (r) { return r.ok ? r.text() : ""; }).catch(function () { return ""; })
+              .then(function (t) { return { name: f.name, text: t }; });
+          }));
+        })
+        .then(function (files) {
+          var out = [];
+          files.forEach(function (f) {
+            f.text.split(/\s+/).forEach(function (w) {
+              var id = idOf(w);
+              if (id && !out.some(function (x) { return x.id === id; })) out.push({ id: id, title: titleFromFile(f.name) });
+            });
+          });
+          return out;
+        });
+    }
+    function titleFromFile(n) {
+      return n.replace(/\.txt$/i, "").replace(/[_]+/g, " ").replace(/\s+(link|video|youtube( link)?)$/i, "").replace(/\s+/g, " ").trim();
+    }
+
+    /* --------------------------------------------------------------- YouTube */
+    function idOf(s) {
+      s = String(s || "").trim(); if (!s) return null;
+      if (/^[\w-]{11}$/.test(s)) return s;
+      function good(x) { return /^[\w-]{11}$/.test(x || "") ? x : null; }
+      try {
+        var u = new URL(/^https?:/i.test(s) ? s : "https://" + s), h = u.hostname.replace(/^(www|m|music)\./, "");
+        if (h === "youtu.be") return good(u.pathname.split("/")[1]);
+        if (/(^|\.)youtube(-nocookie)?\.com$/.test(h)) {
+          if (u.searchParams.get("v")) return good(u.searchParams.get("v"));
+          var m = u.pathname.match(/^\/(shorts|embed|live|v)\/([\w-]{11})/); if (m) return m[2];
+        }
+      } catch (e) {}
+      var m2 = s.match(/(?:v=|youtu\.be\/|shorts\/|embed\/|live\/)([\w-]{11})/);
+      return m2 ? m2[1] : null;
+    }
+    function fetchTitle(id) {
+      var url = "https://www.youtube.com/watch?v=" + id;
+      return fetch("https://www.youtube.com/oembed?format=json&url=" + encodeURIComponent(url))
+        .then(function (r) { if (!r.ok) throw 0; return r.json(); })
+        .catch(function () { return fetch("https://noembed.com/embed?url=" + encodeURIComponent(url)).then(function (r) { return r.json(); }); })
+        .then(function (j) { return j && j.title ? String(j.title) : ""; })
+        .catch(function () { return ""; });
+    }
+
+    /* --------------------------------------------------------------- draft */
+    function saveDraft() {
+      try {
+        if (base !== null && text() === base) localStorage.removeItem(DRAFT);
+        else localStorage.setItem(DRAFT, JSON.stringify({ data: data, base: base, downloaded: downloaded, saved: Date.now() }));
+      } catch (e) {}
+      status();
+    }
+    function readDraft() { try { return JSON.parse(localStorage.getItem(DRAFT) || "null"); } catch (e) { return null; } }
+    function changes(from, to) {
+      var out = [], bi = {}, ci = {};
+      from.videos.forEach(function (v) { bi[v.id] = v; });
+      to.videos.forEach(function (v) { ci[v.id] = v; });
+      function name(v) { return v.title || v.id; }
+      to.videos.forEach(function (v) { if (!bi[v.id]) out.push("Added: " + name(v)); });
+      from.videos.forEach(function (v) { if (!ci[v.id]) out.push("Removed: " + name(v)); });
+      to.videos.forEach(function (v) {
+        var o = bi[v.id]; if (!o) return;
+        if (o.title !== v.title) out.push("Renamed: " + name(o) + ", now " + name(v));
+        if (o.tags.join("|") !== v.tags.join("|")) out.push("Tags of " + name(v) + ": " + (v.tags.join(", ") || "none"));
+      });
+      var fb = from.videos.filter(function (v) { return v.featured; })[0], fc = to.videos.filter(function (v) { return v.featured; })[0];
+      if ((fb && fb.id) !== (fc && fc.id)) out.push("Shown large: " + (fc ? name(fc) : "the first render"));
+      var a = to.videos.filter(function (v) { return bi[v.id]; }).map(function (v) { return v.id; }).join();
+      var b = from.videos.filter(function (v) { return ci[v.id]; }).map(function (v) { return v.id; }).join();
+      if (a !== b) out.push("New order");
+      if (from.title !== to.title) out.push("Page title: " + to.title);
+      if (from.intro !== to.intro) out.push("New introduction");
+      return out;
+    }
+    function status() {
+      var s = $("[data-status]");
+      s.className = "status";
+      if (base === null) { s.textContent = "GitHub not reached: working from this browser"; s.classList.add("dirty"); return; }
+      var n = changes(parse(base), data).length;
+      if (!n) { s.textContent = "Same as the published list · " + data.videos.length + " renders"; return; }
+      s.classList.add("dirty");
+      s.textContent = n + (n === 1 ? " change" : " changes") + (downloaded ? " · zip downloaded, waiting for the upload" : " not uploaded yet");
+    }
+    function msg(t, bad) { var m = $("[data-msg]"); m.textContent = t || ""; m.classList.toggle("bad", !!bad); }
+
+    /* --------------------------------------------------------------- start */
+    function start(fresh) {
+      var draft = fresh ? null : readDraft();
+      $("[data-status]").textContent = "Reading the list on GitHub...";
+      loadPublished().then(function (t) {
+        base = text(parse(t));
+        if (draft && draft.data) {
+          var d = normalise(draft.data);
+          if (text(d) === base) {
+            try { localStorage.removeItem(DRAFT); } catch (e) {}
+            data = parse(base); downloaded = 0;
+            msg(draft.downloaded ? "Your last update is live on the page." : "");
+            if (draft.downloaded) { var s = $("[data-status]"); render(); s.textContent = "Your update is live · " + data.videos.length + " renders"; s.className = "status live"; scan(); return; }
+          } else {
+            data = d; downloaded = draft.downloaded || 0;
+            var moved = draft.base && draft.base !== base;
+            msg(moved ? "Your draft is restored. The list on GitHub has also changed since you started it: check the list, or Start over from GitHub." :
+                       "Your draft is restored. It is not on the page until you upload the update.");
+          }
+        } else { data = parse(base); downloaded = 0; }
+        render(); scan();
+      }).catch(function () {
+        base = null;
+        data = draft && draft.data ? normalise(draft.data) : data; downloaded = draft && draft.downloaded || 0;
+        msg("Could not read the list on GitHub. " + (draft ? "Working from your draft." : "Open a saved update, or start adding renders."), true);
+        render();
+      });
+    }
+
+    // offer links that are in .txt files on GitHub but not on the page
+    function scan() {
+      var box = $("[data-found]");
+      repoLinks().then(function (links) {
+        var missing = links.filter(function (l) { return !data.videos.some(function (v) { return v.id === l.id; }); });
+        if (!missing.length) { box.hidden = true; return; }
+        box.hidden = false;
+        box.innerHTML = "<p><b>" + missing.length + (missing.length === 1 ? " link" : " links") + " in .txt files on GitHub</b> " + (missing.length === 1 ? "is" : "are") + " not on the page yet: " +
+          missing.map(function (l) { return esc(l.title); }).join(" · ") + '</p><button type="button" class="btn primary" data-addfound>Add ' + (missing.length === 1 ? "it" : "them") + "</button>";
+        box.querySelector("[data-addfound]").onclick = function () {
+          var fresh = missing.map(function (l) { return { id: l.id, title: l.title, tags: [], added: today() }; });
+          data.videos = fresh.concat(data.videos); box.hidden = true; changed(); render();
+          msg("Added " + fresh.length + " from the .txt files, titled after the file names. Add tags, then download the update.");
+        };
+      }).catch(function () { box.hidden = true; });
+    }
+
+    /* --------------------------------------------------------------- rows */
+    function render() {
+      $("[data-set=title]").value = data.title; $("[data-set=intro]").value = data.intro;
+      $("[data-n]").textContent = data.videos.length ? "(" + data.videos.length + ")" : "";
+      var rows = $("[data-rows]");
+      if (!data.videos.length) { rows.innerHTML = '<li class="empty">No renders yet. Paste a YouTube link above.</li>'; tagList(); status(); return; }
+      var known = {}; if (base !== null) parse(base).videos.forEach(function (v) { known[v.id] = 1; });
+      rows.innerHTML = data.videos.map(function (v, i) {
+        return '<li class="row' + (base !== null && !known[v.id] ? " new" : "") + '" data-i="' + i + '" draggable="true">' +
+          '<span class="grip" title="Drag to reorder" aria-hidden="true">&#8942;&#8942;</span>' +
+          '<span class="num">' + pad(i + 1) + "</span>" +
+          '<a class="thumb" href="https://www.youtube.com/watch?v=' + esc(v.id) + '" target="_blank" rel="noopener" title="Open on YouTube"><img src="https://i.ytimg.com/vi/' + esc(v.id) + '/mqdefault.jpg" alt="" loading="lazy"></a>' +
+          '<div class="fields"><input class="title" data-f="title" value="' + esc(v.title) + '" placeholder="Title" aria-label="Title">' +
+          '<input class="tags" data-f="tags" value="' + esc(v.tags.join(", ")) + '" placeholder="Tags, separated by commas: Bridge, Rain, Night" list="tag-list" aria-label="Tags">' +
+          '<span class="id">' + esc(v.id) + (v.added ? " · added " + esc(v.added) : "") + "</span></div>" +
+          '<div class="tools"><button type="button" class="icon star" data-act="star" aria-pressed="' + (v.featured ? "true" : "false") + '" title="Show this render large at the top" aria-label="Show large at the top">&#9733;</button>' +
+          '<button type="button" class="icon" data-act="up" title="Move up" aria-label="Move up"' + (i ? "" : " disabled") + ">&#8593;</button>" +
+          '<button type="button" class="icon" data-act="down" title="Move down" aria-label="Move down"' + (i < data.videos.length - 1 ? "" : " disabled") + ">&#8595;</button>" +
+          '<button type="button" class="icon del" data-act="del" title="Remove from the page" aria-label="Remove">&#215;</button></div></li>';
+      }).join("");
+      tagList(); status();
+    }
+    function tagList() {
+      var tags = {}; data.videos.forEach(function (v) { v.tags.forEach(function (t) { tags[t] = 1; }); });
+      $("[data-tags]").innerHTML = Object.keys(tags).sort().map(function (t) { return '<option value="' + esc(t) + '">'; }).join("");
+    }
+    function changed() { downloaded = 0; saveDraft(); }
+    function move(i, j) { if (j < 0 || j >= data.videos.length || i === j) return; var v = data.videos.splice(i, 1)[0]; data.videos.splice(j, 0, v); changed(); render(); }
+
+    var rows = $("[data-rows]");
+    rows.addEventListener("input", function (e) {
+      var f = e.target.dataset.f; if (!f) return;
+      var v = data.videos[+e.target.closest(".row").dataset.i];
+      if (f === "title") v.title = e.target.value;
+      else v.tags = e.target.value.split(",").map(function (t) { return t.trim(); }).filter(Boolean);
+      changed();
+    });
+    rows.addEventListener("change", function (e) { if (e.target.dataset.f === "tags") tagList(); });
+    var pendingDel = -1, pendingT = 0;
+    rows.addEventListener("click", function (e) {
+      var b = e.target.closest("[data-act]"); if (!b) return;
+      var i = +b.closest(".row").dataset.i, a = b.dataset.act, v = data.videos[i];
+      if (a === "up") move(i, i - 1);
+      else if (a === "down") move(i, i + 1);
+      else if (a === "star") { var on = !v.featured; data.videos.forEach(function (x) { delete x.featured; }); if (on) v.featured = true; changed(); render(); }
+      else if (a === "del") {
+        if (pendingDel === i && Date.now() - pendingT < 3000) { pendingDel = -1; data.videos.splice(i, 1); changed(); render(); msg("Removed " + (v.title || v.id) + ". It stays on YouTube; only the page changes."); scan(); }
+        else { pendingDel = i; pendingT = Date.now(); msg("Press × again to remove " + (v.title || v.id) + " from the page."); }
+      }
+    });
+    // drag to reorder with a mouse; the arrows work everywhere
+    var dragI = -1;
+    rows.addEventListener("dragstart", function (e) { var r = e.target.closest(".row"); if (!r) return; dragI = +r.dataset.i; r.classList.add("drag"); e.dataTransfer.effectAllowed = "move"; try { e.dataTransfer.setData("text/plain", String(dragI)); } catch (x) {} });
+    rows.addEventListener("dragend", function () { dragI = -1; [].forEach.call(rows.children, function (r) { r.classList.remove("drag", "over"); }); });
+    rows.addEventListener("dragover", function (e) { var r = e.target.closest(".row"); if (!r || dragI < 0) return; e.preventDefault(); [].forEach.call(rows.children, function (x) { x.classList.toggle("over", x === r); }); });
+    rows.addEventListener("drop", function (e) { var r = e.target.closest(".row"); if (!r || dragI < 0) return; e.preventDefault(); move(dragI, +r.dataset.i); });
+
+    /* --------------------------------------------------------------- adding links */
+    function add() {
+      var box = $("[data-paste]"), parts = box.value.split(/[\s,]+/).filter(Boolean), ids = [], bad = [], dup = 0;
+      parts.forEach(function (p) {
+        var id = idOf(p);
+        if (!id) { bad.push(p); return; }
+        if (data.videos.some(function (v) { return v.id === id; }) || ids.indexOf(id) >= 0) { dup++; return; }
+        ids.push(id);
+      });
+      if (!ids.length) { msg(bad.length ? "Not a YouTube link: " + bad.slice(0, 3).join(" ") : dup ? "That render is already on the page." : "Paste a YouTube link first.", !!bad.length); return; }
+      var fresh = ids.map(function (id) { return { id: id, title: "", tags: [], added: today() }; });
+      data.videos = fresh.concat(data.videos); box.value = ""; changed(); render();
+      msg("Added " + ids.length + (ids.length === 1 ? " render" : " renders") + (dup ? ", " + dup + " already on the page" : "") + (bad.length ? ", " + bad.length + " not recognised" : "") + ". Fetching the titles...");
+      Promise.all(fresh.map(function (v) { return fetchTitle(v.id).then(function (t) { if (t && !v.title) v.title = t; }); })).then(function () {
+        saveDraft(); render(); scan();
+        var missing = fresh.filter(function (v) { return !v.title; }).length;
+        msg(missing ? missing + (missing === 1 ? " title" : " titles") + " could not be fetched from YouTube; type them in." : "Titles filled in from YouTube. Add tags, then download the update.");
+      });
+    }
+    $("[data-add]").onclick = add;
+    $("[data-paste]").addEventListener("keydown", function (e) { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); add(); } });
+    $("[data-paste]").addEventListener("paste", function () { setTimeout(add, 0); });
+    [].forEach.call(document.querySelectorAll("[data-set]"), function (el) { el.addEventListener("input", function () { data[el.dataset.set] = el.value; changed(); }); });
+
+    /* --------------------------------------------------------------- the update zip */
+    var CRC = (function () { var t = new Uint32Array(256); for (var n = 0; n < 256; n++) { var c = n; for (var k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+    function crc32(d) { var c = 0xFFFFFFFF; for (var i = 0; i < d.length; i++) c = CRC[(c ^ d[i]) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+    function makeZip(entries) {   // stored (no compression), folders included so they unzip everywhere
+      var parts = [], central = [], offset = 0, now = new Date();
+      var time = (now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1);
+      var date = ((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate();
+      entries.forEach(function (e) {
+        var name = new TextEncoder().encode(e.name), data = e.data || new Uint8Array(0), crc = crc32(data), size = data.length, dir = /\/$/.test(e.name);
+        var h = new DataView(new ArrayBuffer(30));
+        h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(8, 0, true);
+        h.setUint16(10, time, true); h.setUint16(12, date, true); h.setUint32(14, crc, true); h.setUint32(18, size, true); h.setUint32(22, size, true);
+        h.setUint16(26, name.length, true); h.setUint16(28, 0, true);
+        parts.push(h, name, data);
+        var c = new DataView(new ArrayBuffer(46));
+        c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true); c.setUint16(10, 0, true);
+        c.setUint16(12, time, true); c.setUint16(14, date, true); c.setUint32(16, crc, true); c.setUint32(20, size, true); c.setUint32(24, size, true);
+        c.setUint16(28, name.length, true); c.setUint32(38, dir ? 0x10 : 0, true); c.setUint32(42, offset, true);
+        central.push(c, name);
+        offset += 30 + name.length + size;
+      });
+      var csize = central.reduce(function (n, p) { return n + p.byteLength; }, 0);
+      var end = new DataView(new ArrayBuffer(22));
+      end.setUint32(0, 0x06054b50, true); end.setUint16(8, entries.length, true); end.setUint16(10, entries.length, true);
+      end.setUint32(12, csize, true); end.setUint32(16, offset, true);
+      return new Blob(parts.concat(central, [end]), { type: "application/zip" });
+    }
+    function saveBlob(blob, name) {
+      var a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
+    }
+    $("[data-download]").onclick = function () {
+      var d = new Date(), name = "transport-update-" + today() + "-" + pad(d.getHours()) + pad(d.getMinutes()) + ".zip";
+      var list = base !== null ? changes(parse(base), data) : ["The whole list (GitHub could not be read to compare)"];
+      saveBlob(makeZip([{ name: "content/" }, { name: "content/videos.json", data: new TextEncoder().encode(text()) }]), name);
+      downloaded = Date.now(); saveDraft();
+      $("[data-zipname]").textContent = "Downloaded " + name + (list.length ? "" : ". It is the same as the list on GitHub already.");
+      $("[data-changes]").innerHTML = (list.length ? list : ["No changes"]).map(function (c) { return "<li>" + esc(c) + "</li>"; }).join("");
+      openModal();
+    };
+    var modal = $("[data-modal]"), lastFocus = null;
+    function openModal() { lastFocus = document.activeElement; modal.classList.add("open"); $("[data-close]").focus(); }
+    function closeModal() { modal.classList.remove("open"); if (lastFocus) lastFocus.focus(); }
+    $("[data-close]").onclick = closeModal;
+    modal.addEventListener("click", function (e) { if (e.target === modal) closeModal(); });
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape" && modal.classList.contains("open")) closeModal(); });
+    $("[data-copy]").onclick = function () {
+      var t = text();
+      function fallback() { var ta = document.createElement("textarea"); ta.value = t; document.body.appendChild(ta); ta.select(); try { document.execCommand("copy"); } catch (e) {} ta.remove(); }
+      (navigator.clipboard ? navigator.clipboard.writeText(t).catch(fallback) : Promise.resolve(fallback())).then(function () { toast("Copied. Paste it over everything in videos.json on GitHub."); });
+    };
+
+    /* --------------------------------------------------------------- opening a saved update */
+    function readZip(buf) {
+      var dv = new DataView(buf), eocd = -1;
+      for (var i = buf.byteLength - 22; i >= Math.max(0, buf.byteLength - 65557); i--) if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+      if (eocd < 0) throw new Error("This is not a zip file.");
+      var n = dv.getUint16(eocd + 10, true), off = dv.getUint32(eocd + 16, true);
+      for (var k = 0; k < n; k++) {
+        var method = dv.getUint16(off + 10, true), csize = dv.getUint32(off + 20, true), nlen = dv.getUint16(off + 28, true), xlen = dv.getUint16(off + 30, true), clen = dv.getUint16(off + 32, true), lho = dv.getUint32(off + 42, true);
+        var name = new TextDecoder().decode(new Uint8Array(buf, off + 46, nlen));
+        if (/(^|\/)videos\.json$/.test(name)) {
+          var bytes = new Uint8Array(buf, lho + 30 + dv.getUint16(lho + 26, true) + dv.getUint16(lho + 28, true), csize);
+          if (method === 0) return Promise.resolve(new TextDecoder().decode(bytes));
+          if (method === 8 && "DecompressionStream" in window) return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).text();
+          throw new Error("This browser cannot open the compressed videos.json in that zip.");
+        }
+        off += 46 + nlen + xlen + clen;
+      }
+      throw new Error("There is no videos.json in that zip.");
+    }
+    $("[data-openfile]").onclick = function () { $("[data-file]").click(); };
+    $("[data-file]").onchange = function () {
+      var f = this.files[0]; this.value = ""; if (!f) return;
+      f.arrayBuffer().then(function (buf) {
+        return /\.zip$/i.test(f.name) || new Uint8Array(buf, 0, 2)[0] === 0x50 ? readZip(buf) : new TextDecoder().decode(buf);
+      }).then(function (t) {
+        data = parse(t); changed(); render(); scan();
+        msg("Opened " + f.name + ". Carry on from here, then download the update.");
+      }).catch(function (e) { msg("Could not open " + f.name + ": " + e.message, true); });
+    };
+
+    /* --------------------------------------------------------------- start over */
+    var resetArmed = 0;
+    $("[data-reset]").onclick = function () {
+      if (base !== null && text() === base) { msg("Nothing to undo: the list is the same as on GitHub."); start(true); return; }
+      if (Date.now() - resetArmed < 4000) { resetArmed = 0; try { localStorage.removeItem(DRAFT); } catch (e) {} msg("Started over from the list on GitHub."); start(true); return; }
+      resetArmed = Date.now(); msg("Press Start over from GitHub again to drop your draft.");
+    };
+
+    start(false);
+  })();
+  </script>
 </body>
 </html>

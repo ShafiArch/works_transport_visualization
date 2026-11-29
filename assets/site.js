@@ -1,6 +1,7 @@
 /* Transport Visualization: reads content/videos.json and shows the featured render large, then
    every render in a grid with tag filters. Only thumbnails load; a YouTube player (the
-   privacy enhanced youtube-nocookie.com) is made when a video is opened. #v=ID opens one. */
+   privacy enhanced youtube-nocookie.com) is made when a video is opened. #v=ID opens one.
+   ?draft shows the manager's unpublished draft instead (Preview in manage.html). */
 (function () {
   "use strict";
   var root = document.documentElement;
@@ -23,7 +24,19 @@
   }
 
   var videos = [], shown = [];
-  fetch("content/videos.json", { cache: "no-cache" }).then(function (r) { return r.json(); }).then(function (d) {
+  function source() {
+    if (/[?&]draft\b/.test(location.search)) {
+      var d = null; try { d = JSON.parse(localStorage.getItem("transport-manager-draft-v2") || "null"); } catch (e) {}
+      if (d && d.data) {
+        var bar = document.createElement("div"); bar.className = "draftbar";
+        bar.innerHTML = 'Preview of your draft: visitors see it only after you upload the update. <a href="manage.html">Back to the manager</a>';
+        document.body.insertBefore(bar, document.body.firstChild);
+        return Promise.resolve(d.data);
+      }
+    }
+    return fetch("content/videos.json", { cache: "no-cache" }).then(function (r) { return r.json(); });
+  }
+  source().then(function (d) {
     videos = (d.videos || []).filter(function (v) { return v && /^[\w-]{11}$/.test(v.id); });
     [].forEach.call(document.querySelectorAll("[data-title]"), function (e) { e.textContent = d.title || "Transport Visualization"; });
     if (d.title) document.title = d.title + " · Shafiul Islam";
